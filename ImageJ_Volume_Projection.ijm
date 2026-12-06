@@ -1,9 +1,16 @@
 // ==========================================
-// МЕГА-СКРИПТ: ImageJ Volume Projection (v1.0.0)
+// МЕГА-СКРИПТ: ImageJ Volume Projection (v1.0.1)
 // ==========================================
+
+// Загружаем последние использованные пути (если их нет, берем C:\)
+lastInput = call("ij.Prefs.get", "volume_project.input_dir", "C:\\");
+lastOutput = call("ij.Prefs.get", "volume_project.output_dir", "C:\\");
 
 // --- ШАГ 1: Диалоговое окно настроек ---
 Dialog.create("Processing Settings");
+
+Dialog.addDirectory("Input Folder (TIFFs):", lastInput);
+Dialog.addDirectory("Output Folder (Results):", lastOutput);
 
 Dialog.addCheckbox("Save processed stack", false); 
 
@@ -23,7 +30,11 @@ Dialog.addHelp("https://github.com/DanilZorikhin/ImageJ_Volume_Projection/blob/m
 
 Dialog.show();
 
-// Считываем значения из окна
+// --- ШАГ 2: Считываем значения из окна ---
+
+inputDir = Dialog.getString();
+outputDir = Dialog.getString();
+
 saveStack = Dialog.getCheckbox(); 
 
 projectionType = Dialog.getChoice();
@@ -38,7 +49,32 @@ minStructSize = Dialog.getNumber();
 widthFilterPct = Dialog.getNumber();    
 heightMarginPct = Dialog.getNumber();
 
-  
+if (inputDir == "" || outputDir == "") {
+    exit("Cancelled: Folder paths are empty.");
+}
+
+// СОХРАНЯЕМ новые пути в настройки для следующего запуска
+call("ij.Prefs.set", "volume_project.input_dir", inputDir);
+call("ij.Prefs.set", "volume_project.output_dir", outputDir);
+
+// Составляем список tiff файлов в выбранной папке
+list = getFileList(inputDir);
+tiffList = newArray(0);
+for (i = 0; i < list.length; i++) {
+	fileName = list[i];
+	lowerName = toLowerCase(fileName);
+	if (!File.isDirectory(inputDir + fileName) && (endsWith(lowerName, ".tif") || endsWith(lowerName, ".tiff"))) {
+		tiffList = Array.concat(tiffList, fileName);
+	}
+}
+
+if (tiffList.length == 0 ) {
+	exit("Error: No TIFF files found in the selected folder");
+}
+
+setBatchMode(true); 
+
+
 // Переводим проценты в доли
 widthFilter = widthFilterPct / 100.0;
 heightMargin = heightMarginPct / 100.0;
@@ -55,29 +91,12 @@ if (projectionType == "XZ") {
     fileSuffix = "_YZ";
 }
 
- 
-// --- ШАГ 2: Выбор папок ---
-inputDir = getDirectory("Select INPUT folder with TIFF files");
-if (inputDir == "") exit("Cancelled");
-
-outputDir = getDirectory("Select OUTPUT folder for save resulst");
-if (outputDir == "") exit("Cancelled");
-
-list = getFileList(inputDir);
-setBatchMode(true); 
-
 // --- ШАГ 3: Основной цикл ---
-for (i = 0; i < list.length; i++) {
-    fileName = list[i];
-    
-    if (File.isDirectory(inputDir + fileName)) continue;
-    
-    lowerName = toLowerCase(fileName);
-    if (!endsWith(lowerName, ".tif") && !endsWith(lowerName, ".tiff")) continue;
-    
-    originalName = fileName;
+for (i = 0; i < tiffList.length; i++) {
+
+    originalName = tiffList[i];
     print("Processing: " + originalName + " (" + projectionType + ")"); 
-    
+	lowerName = toLowerCase(originalName);
     baseName = originalName;
     if (endsWith(lowerName, ".tiff")) {
         baseName = substring(originalName, 0, lengthOf(originalName) - 5);
@@ -108,7 +127,7 @@ for (i = 0; i < list.length; i++) {
     snapshotID = getImageID();
     
     if (snapshotID == id_before) {
-        print("!!! Error: Volume Viewer did't create a snapshot. File skipped.");
+        print("!!! Error: Volume Viewer didn't create a snapshot. File skipped.");
         close(originalName);
         continue; 
     }
